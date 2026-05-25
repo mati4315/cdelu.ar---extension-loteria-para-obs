@@ -34,12 +34,12 @@ try {
 const processedIds = new Set();
 
 // ── Helpers ──────────────────────────────────────────────
-function publishToOBS(number, name, entryId) {
+function publishToOBS(number, name, entryId, profilePicUrl) {
   const ws = new WebSocket(WS_URL);
   const timeout = setTimeout(() => { try { ws.close(); } catch {} }, 3000);
   ws.on('open', () => {
     clearTimeout(timeout);
-    const payload = { type: 'TRIGGER_BALL', number, name, eventId: `obs_${entryId}` };
+    const payload = { type: 'TRIGGER_BALL', number, name, profilePicUrl, eventId: `obs_${entryId}` };
     if (WS_TOKEN) payload.token = WS_TOKEN;
     ws.send(JSON.stringify(payload));
     ws.close();
@@ -55,6 +55,7 @@ function processEntry(entryDoc, lotteryId) {
   const data = entryDoc.data() || {};
   const number = data.selectedNumber;
   const name = data.userName || data.userUsername || 'Alguien';
+  const profilePicUrl = data.userProfilePicUrl || '';
   if (!number) return false;
 
   processedIds.add(uid);
@@ -62,7 +63,7 @@ function processEntry(entryDoc, lotteryId) {
   try { fs.writeFileSync(STATE_FILE, JSON.stringify({ lastEntryId: uid })); } catch {}
 
   console.log(`[+] #${number} - ${name}`);
-  publishToOBS(number, name, uid);
+  publishToOBS(number, name, uid, profilePicUrl);
   return true;
 }
 

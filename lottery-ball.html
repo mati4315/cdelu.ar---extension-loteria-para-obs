@@ -210,6 +210,25 @@
       overflow: hidden;
     }
 
+    /* Avatar circular */
+    .banner-avatar {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      margin: 0 8px 0 14px;
+      border: 2px solid #ffd600;
+      box-shadow: 0 0 10px rgba(255,214,0,0.3);
+      background: #1b2d42;
+    }
+    .banner-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
     /* Gold left accent stripe */
     .banner-accent {
       width: 6px;
@@ -301,6 +320,9 @@
   <div id="name-banner">
     <div class="banner-card">
       <div class="banner-accent"></div>
+      <div class="banner-avatar" id="banner-avatar" style="display:none">
+        <img id="banner-avatar-img" src="" alt="">
+      </div>
       <div class="banner-text">
         <span class="banner-label">Numero selecionado por:</span>
         <span class="banner-name" id="banner-name">Matias Moreira</span>
@@ -385,6 +407,8 @@
     const glowEl     = document.getElementById('ball-glow');
     const banner     = document.getElementById('name-banner');
     const bannerName = document.getElementById('banner-name');
+    const bannerAvatar = document.getElementById('banner-avatar');
+    const bannerAvatarImg = document.getElementById('banner-avatar-img');
     const ringEl     = document.getElementById('countdown-ring');
     const ringCircle = document.getElementById('ring-circle');
 
@@ -699,7 +723,7 @@
     /* ══════════════════════════════════════════════════════════
        TRIGGER DYNAMIC OR MANUAL BALL
        ══════════════════════════════════════════════════════════ */
-    function triggerBall(number, name) {
+    function triggerBall(number, name, profilePicUrl) {
       if (stopTimer) { clearTimeout(stopTimer); stopTimer = null; }
       closeBanner();
       hideCountdownRing();
@@ -708,6 +732,12 @@
 
       numEl.textContent = number;
       bannerName.textContent = name;
+      if (profilePicUrl && profilePicUrl.trim()) {
+        bannerAvatarImg.src = profilePicUrl;
+        bannerAvatar.style.display = 'flex';
+      } else {
+        bannerAvatar.style.display = 'none';
+      }
       applyColor(number);
 
       setSpinState('fast');
@@ -766,7 +796,7 @@
               return;
             }
             if (data && data.number && data.name) {
-              triggerBall(data.number, data.name);
+              triggerBall(data.number, data.name, data.profilePicUrl);
             }
           } catch(e){}
         };

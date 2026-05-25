@@ -848,7 +848,8 @@
               broadcast({
                 type: 'TRIGGER_BALL',
                 number: data.number,
-                name: data.name
+                name: data.name,
+                profilePicUrl: data.profilePicUrl || ''
               });
               addLog(data.number, data.name, 'dynamic');
             }
