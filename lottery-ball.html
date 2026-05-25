@@ -727,27 +727,13 @@
       const safeUrl = typeof profilePicUrl === 'string' ? profilePicUrl.trim() : '';
       if (!safeUrl) {
         bannerAvatar.style.display = 'none';
-        bannerAvatarImg.style.display = 'none';
-        bannerAvatarImg.removeAttribute('src');
         return;
       }
 
-      bannerAvatar.style.display = 'flex';
-      bannerAvatarImg.style.display = 'none';
-
-      bannerAvatarImg.onload = () => {
-        bannerAvatar.style.display = 'flex';
-        bannerAvatarImg.style.display = 'block';
-      };
-
-      bannerAvatarImg.onerror = () => {
-        bannerAvatar.style.display = 'none';
-        bannerAvatarImg.style.display = 'none';
-        bannerAvatarImg.removeAttribute('src');
-      };
-
       const hasQuery = safeUrl.includes('?');
       bannerAvatarImg.src = `${safeUrl}${hasQuery ? '&' : '?'}cb=${Date.now()}`;
+      bannerAvatar.style.display = 'flex';
+      bannerAvatarImg.style.display = 'block';
     }
 
     function triggerBall(number, name, profilePicUrl) {
