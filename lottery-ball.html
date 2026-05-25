@@ -212,6 +212,7 @@
 
     /* Avatar circular */
     .banner-avatar {
+      position: relative;
       width: 56px;
       height: 56px;
       border-radius: 50%;
@@ -228,7 +229,6 @@
       object-fit: cover;
       display: block;
     }
-
     /* Gold left accent stripe */
     .banner-accent {
       width: 6px;
@@ -321,7 +321,7 @@
     <div class="banner-card">
       <div class="banner-accent"></div>
       <div class="banner-avatar" id="banner-avatar" style="display:none">
-        <img id="banner-avatar-img" src="" alt="">
+        <img id="banner-avatar-img" alt="" referrerpolicy="no-referrer">
       </div>
       <div class="banner-text">
         <span class="banner-label">Numero selecionado por:</span>
@@ -723,6 +723,33 @@
     /* ══════════════════════════════════════════════════════════
        TRIGGER DYNAMIC OR MANUAL BALL
        ══════════════════════════════════════════════════════════ */
+    function setBannerAvatar(profilePicUrl) {
+      const safeUrl = typeof profilePicUrl === 'string' ? profilePicUrl.trim() : '';
+      if (!safeUrl) {
+        bannerAvatar.style.display = 'none';
+        bannerAvatarImg.style.display = 'none';
+        bannerAvatarImg.removeAttribute('src');
+        return;
+      }
+
+      bannerAvatar.style.display = 'flex';
+      bannerAvatarImg.style.display = 'none';
+
+      bannerAvatarImg.onload = () => {
+        bannerAvatar.style.display = 'flex';
+        bannerAvatarImg.style.display = 'block';
+      };
+
+      bannerAvatarImg.onerror = () => {
+        bannerAvatar.style.display = 'none';
+        bannerAvatarImg.style.display = 'none';
+        bannerAvatarImg.removeAttribute('src');
+      };
+
+      const hasQuery = safeUrl.includes('?');
+      bannerAvatarImg.src = `${safeUrl}${hasQuery ? '&' : '?'}cb=${Date.now()}`;
+    }
+
     function triggerBall(number, name, profilePicUrl) {
       if (stopTimer) { clearTimeout(stopTimer); stopTimer = null; }
       closeBanner();
@@ -732,12 +759,7 @@
 
       numEl.textContent = number;
       bannerName.textContent = name;
-      if (profilePicUrl && profilePicUrl.trim()) {
-        bannerAvatarImg.src = profilePicUrl;
-        bannerAvatar.style.display = 'flex';
-      } else {
-        bannerAvatar.style.display = 'none';
-      }
+      setBannerAvatar(profilePicUrl);
       applyColor(number);
 
       setSpinState('fast');
@@ -796,6 +818,11 @@
               return;
             }
             if (data && data.number && data.name) {
+              console.log('TRIGGER_BALL recibido:', {
+                number: data.number,
+                name: data.name,
+                profilePicUrl: data.profilePicUrl || ''
+              });
               triggerBall(data.number, data.name, data.profilePicUrl);
             }
           } catch(e){}

@@ -10,6 +10,7 @@ service-account.json
 
 # Estado local del watcher
 .watcher-state.json
+.avatar-cache.json
 
 # Copias de seguridad
 copia de seguridad/

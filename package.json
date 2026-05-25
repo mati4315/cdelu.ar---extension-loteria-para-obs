@@ -8,6 +8,8 @@
     "start:ws": "node server-ws.js"
   },
   "dependencies": {
+    "basic-ftp": "^6.0.1",
+    "dotenv": "^17.4.2",
     "firebase-admin": "^12.7.0",
     "ws": "^8.18.0"
   }
