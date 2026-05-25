@@ -4,7 +4,6 @@ const path = require('path');
 const fs = require('fs');
 
 // ── Config ──────────────────────────────────────────────
-const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'cdelu-4e564';
 const WS_URL = process.env.WS_URL || 'ws://localhost:688';
 const WS_TOKEN = process.env.WS_TOKEN || '';
 const SA_PATH = process.env.FIREBASE_SA_PATH || path.join(__dirname, 'service-account.json');
@@ -16,30 +15,28 @@ const saExists = fs.existsSync(SA_PATH);
 if (saExists) {
   admin.initializeApp({ credential: admin.credential.cert(SA_PATH) });
 } else {
+  const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'cdelu-4e564';
   admin.initializeApp({ projectId: PROJECT_ID });
 }
 
 const db = admin.firestore();
 
+function getTimestamp(seconds, nanoseconds) {
+  return new admin.firestore.Timestamp(seconds, nanoseconds || 0);
+}
+
 // ── State (evita re-procesar al reiniciar) ──────────────
-const state = { lastSeconds: null, lastNanoseconds: null };
+const state = { lastEntryId: null };
 try {
   const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-  if (saved.lastSeconds != null) {
-    state.lastSeconds = saved.lastSeconds;
-    state.lastNanoseconds = saved.lastNanoseconds || 0;
-  }
+  if (saved.lastEntryId) state.lastEntryId = saved.lastEntryId;
 } catch {}
-
-const startFrom = state.lastSeconds != null
-  ? new admin.firestore.Timestamp(state.lastSeconds, state.lastNanoseconds)
-  : admin.firestore.Timestamp.fromMillis(Date.now() - 10000);
+const processedIds = new Set();
 
 // ── Helpers ──────────────────────────────────────────────
 function publishToOBS(number, name, entryId) {
   const ws = new WebSocket(WS_URL);
   const timeout = setTimeout(() => { try { ws.close(); } catch {} }, 3000);
-
   ws.on('open', () => {
     clearTimeout(timeout);
     const payload = { type: 'TRIGGER_BALL', number, name, eventId: `obs_${entryId}` };
@@ -50,86 +47,93 @@ function publishToOBS(number, name, entryId) {
   ws.on('error', () => clearTimeout(timeout));
 }
 
-function saveState(createdAt) {
-  if (!createdAt) return;
-  state.lastSeconds = createdAt.seconds;
-  state.lastNanoseconds = createdAt.nanoseconds || 0;
-  try { fs.writeFileSync(STATE_FILE, JSON.stringify({ lastSeconds: state.lastSeconds, lastNanoseconds: state.lastNanoseconds })); } catch {}
+function processEntry(entryDoc, lotteryId) {
+  const uid = `${lotteryId}/${entryDoc.id}`;
+  if (processedIds.has(uid)) return false;
+  if (state.lastEntryId && uid <= state.lastEntryId) return false;
+
+  const data = entryDoc.data() || {};
+  const number = data.selectedNumber;
+  const name = data.userName || data.userUsername || 'Alguien';
+  if (!number) return false;
+
+  processedIds.add(uid);
+  state.lastEntryId = uid;
+  try { fs.writeFileSync(STATE_FILE, JSON.stringify({ lastEntryId: uid })); } catch {}
+
+  console.log(`[+] #${number} - ${name}`);
+  publishToOBS(number, name, uid);
+  return true;
 }
 
 // ── Print config ────────────────────────────────────────
 console.log('═══════════════════════════════════════');
 console.log('  Watcher de Entradas - Loteria');
 console.log('═══════════════════════════════════════');
-console.log(`Proyecto: ${PROJECT_ID}`);
-console.log(`Servicio: ${saExists ? 'service-account.json' : 'Application Default Credentials'}`);
 console.log(`WS Local: ${WS_URL}`);
-console.log(`Desde:    ${startFrom.toDate().toISOString()}`);
+console.log(`Estado previo: ${state.lastEntryId ? state.lastEntryId : 'ninguno'}`);
 console.log('');
+console.log('Cargando loterias activas...');
 
-// ── Try real-time listener first ──────────────────────
-function startRealtimeListener() {
-  console.log('Intentando listener en tiempo real (onSnapshot)...');
+// ── Busca todas las loterias y escucha sus entries ────
+async function watchLotteries() {
+  try {
+    const lotteriesSnap = await db.collection('lotteries')
+      .where('deletedAt', '==', null)
+      .select()
+      .get();
 
-  const unsub = db.collectionGroup('entries')
-    .where('createdAt', '>', startFrom)
+    console.log(`Encontradas ${lotteriesSnap.size} loteria(s) activa(s)`);
+    console.log('');
+
+    if (lotteriesSnap.empty) {
+      console.log('[!] No hay loterias activas. Esperando nueva loteria...');
+      // Escuchar nuevas loterias (no entries)
+      db.collection('lotteries')
+        .where('deletedAt', '==', null)
+        .onSnapshot((snap) => {
+          for (const change of snap.docChanges()) {
+            if (change.type === 'added') {
+              console.log(`[+] Nueva loteria detectada: ${change.doc.id}`);
+              listenToLotteryEntries(change.doc.ref);
+            }
+          }
+        });
+      return;
+    }
+
+    for (const doc of lotteriesSnap.docs) {
+      listenToLotteryEntries(doc.ref);
+    }
+  } catch (err) {
+    console.error('[!] Error cargando loterias:', err.message);
+    process.exit(1);
+  }
+}
+
+function listenToLotteryEntries(lotteryRef, retryMs = 3000) {
+  const entriesRef = lotteryRef.collection('entries');
+  const fiveMinAgo = admin.firestore.Timestamp.fromMillis(Date.now() - 300000);
+
+  const unsub = entriesRef
+    .where('createdAt', '>', fiveMinAgo)
     .orderBy('createdAt', 'asc')
     .onSnapshot(
       (snapshot) => {
         if (snapshot.empty) return;
         for (const change of snapshot.docChanges()) {
-          if (change.type !== 'added') continue;
-          const data = change.doc.data() || {};
-          const number = data.selectedNumber;
-          const name = data.userName || data.userUsername || 'Alguien';
-          if (!number) continue;
-          console.log(`[+] #${number} - ${name}`);
-          saveState(data.createdAt);
-          publishToOBS(number, name, change.doc.id);
+          if (change.type === 'added') {
+            processEntry(change.doc, lotteryRef.id);
+          }
         }
       },
       (err) => {
-        console.warn(`[!] onSnapshot fallo (${err.message})`);
-        console.warn('Pasando a polling cada 2 segundos...');
+        console.warn(`[!] Listener fallo para ${lotteryRef.id}: ${err.message}. Reintentando en ${retryMs}ms...`);
         unsub();
-        startPolling();
+        setTimeout(() => listenToLotteryEntries(lotteryRef, Math.min(retryMs * 1.5, 30000)), retryMs);
       }
     );
 }
 
-// ── Fallback: polling cada 2s ──────────────────────────
-async function pollOnce() {
-  try {
-    const snapshot = await db.collectionGroup('entries')
-      .where('createdAt', '>', startFrom)
-      .orderBy('createdAt', 'asc')
-      .limit(20)
-      .get();
-
-    if (!snapshot.empty) {
-      const docs = snapshot.docs;
-      for (const doc of docs) {
-        const data = doc.data() || {};
-        const number = data.selectedNumber;
-        const name = data.userName || data.userUsername || 'Alguien';
-        if (!number) continue;
-        console.log(`[+] #${number} - ${name}`);
-        saveState(data.createdAt);
-        publishToOBS(number, name, doc.id);
-      }
-    }
-  } catch (err) {
-    if (err.message && !err.message.includes('9 [')) {
-      console.warn(`[!] Poll error: ${err.message}`);
-    }
-  }
-}
-
-function startPolling() {
-  console.log('Polling cada 2s activo...');
-  pollOnce();
-  setInterval(pollOnce, POLL_INTERVAL_MS);
-}
-
 // ── Start ────────────────────────────────────────────────
-startRealtimeListener();
+watchLotteries();
