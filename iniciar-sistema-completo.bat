@@ -23,15 +23,15 @@ if not exist node_modules\ws (
   )
 )
 
-:: ── Iniciar watcher en ventana separada ──────────
+:: ── Iniciar watcher en background (misma ventana) ──
 if exist "service-account.json" (
   echo [OK] Iniciando watcher de entradas...
-  start "Loteria Watcher" node observe-entries.js
+  start /b node observe-entries.js
 ) else (
   echo [SKIP] Watcher omitido (falta service-account.json)
 )
 
-:: ── Iniciar servidor WS (AQUI MISMO) ─────────────
+:: ── Iniciar servidor WS (foreground) ─────────────
 echo [OK] Iniciando servidor WebSocket...
 echo.
 echo =============================================
